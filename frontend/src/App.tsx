@@ -1,3 +1,6 @@
+// Root component holding the application state: loads status, chats and backups, starts export jobs, polls
+// their progress and switches between views.
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   cancelJob,

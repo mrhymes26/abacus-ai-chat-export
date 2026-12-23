@@ -1,3 +1,7 @@
+"""Stores the user's conversation scopes in a local JSON file and merges them with scope summaries from other
+sources.
+"""
+
 from __future__ import annotations
 
 from pathlib import Path

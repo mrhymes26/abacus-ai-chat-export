@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Documentation (2026-12-23)
+
+- 23 source files now start with an English header (`SPEC-Codequalitaet`, rules 22–26). An automatic comparison confirms that the remaining code is unchanged.
+
 ### Fixed (2026-12-23)
 
 - **Incomplete listings:** projects are paged with `start_after_id`; listings without continuation are re-requested with a larger `limit`. Listing errors and remaining limits now appear in the job errors and `manifest.json` (`listing_incomplete`), and the job ends as `failed` instead of `completed`; the ZIP stays downloadable.

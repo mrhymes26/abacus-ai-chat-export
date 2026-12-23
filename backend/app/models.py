@@ -1,3 +1,7 @@
+"""Pydantic request and response models shared by the API, database and exporters, plus application name and
+version.
+"""
+
 from __future__ import annotations
 
 from typing import Any, Literal

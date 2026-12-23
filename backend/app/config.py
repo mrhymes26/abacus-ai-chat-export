@@ -1,3 +1,7 @@
+"""Application settings read from environment variables: data directories, API key and scope files, UI options
+and optional basic auth.
+"""
+
 from __future__ import annotations
 
 import os

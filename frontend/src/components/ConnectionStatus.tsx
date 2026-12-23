@@ -1,3 +1,5 @@
+// Shows the connection state, available and missing API methods and the configured conversation scopes.
+
 import { Cable, ChevronDown, ChevronUp, CircleAlert, Server } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { ConnectionResult, StatusResponse } from "../types";

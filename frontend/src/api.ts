@@ -1,3 +1,6 @@
+// Typed fetch wrappers for the backend REST endpoints; failed responses are raised as errors with the server's
+// detail message.
+
 import type {
   BackupJob,
   BackupListResponse,

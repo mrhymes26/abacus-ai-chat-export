@@ -1,3 +1,5 @@
+// Lets the user choose export formats, export mode and ZIP packaging and start an export.
+
 import { Archive, FileCode2, FileJson, FileText, PackageCheck, Upload } from "lucide-react";
 import { useState } from "react";
 import type { ExportFormat, ExportMode } from "../types";

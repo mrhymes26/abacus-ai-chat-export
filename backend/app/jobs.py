@@ -1,3 +1,7 @@
+"""Manages export jobs: starts them as background tasks, supports cancellation and marks jobs interrupted by a
+restart.
+"""
+
 from __future__ import annotations
 
 import asyncio

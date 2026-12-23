@@ -1,3 +1,5 @@
+"""SQLite persistence for export jobs, finished backup records and the cached chat list."""
+
 from __future__ import annotations
 
 import sqlite3

@@ -1,3 +1,5 @@
+// Page frame with navigation between the chats, backups and settings views and a support link.
+
 import { Archive, Coffee, MessageSquare, Settings } from "lucide-react";
 import type { ReactNode } from "react";
 

@@ -1,3 +1,7 @@
+"""FastAPI application exposing the connect, chat list, export job and backup endpoints, with optional basic
+auth, security headers and static frontend serving.
+"""
+
 from __future__ import annotations
 
 import asyncio

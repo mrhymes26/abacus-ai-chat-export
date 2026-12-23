@@ -1,3 +1,5 @@
+// Searchable, sortable and paginated chat list with type filter and multi-selection for export.
+
 import { ArrowDownUp, CheckSquare, ChevronLeft, ChevronRight, RefreshCw, Search, Square } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { ChatItem } from "../types";

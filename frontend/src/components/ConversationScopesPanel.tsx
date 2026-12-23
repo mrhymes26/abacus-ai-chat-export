@@ -1,3 +1,6 @@
+// Form for editing the deployment IDs, external application IDs and conversation types used to find deployment
+// conversations.
+
 import { ChevronDown, ChevronUp, Save, Settings } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 import type { ConversationScopes, StatusResponse } from "../types";

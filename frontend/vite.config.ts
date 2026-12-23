@@ -1,3 +1,5 @@
+// Vite configuration with the React plugin and a dev server that proxies /api to the local backend.
+
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 

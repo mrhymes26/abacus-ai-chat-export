@@ -1,3 +1,7 @@
+"""Turns raw chat data into export files (JSON, Markdown, HTML readout, Open WebUI import, backup index) and
+packs backups into ZIP archives, redacting secrets.
+"""
+
 from __future__ import annotations
 
 import base64

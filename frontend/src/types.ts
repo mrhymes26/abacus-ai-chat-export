@@ -1,3 +1,5 @@
+// TypeScript types mirroring the backend API payloads, plus the toast message type.
+
 export type ChatType = "ai_chat" | "deployment_conversation";
 export type ExportFormat = "json" | "html" | "markdown" | "openwebui";
 export type ExportMode = "selected" | "all";

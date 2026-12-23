@@ -1,3 +1,5 @@
+"""Small helpers for timestamps, safe filenames, tolerant JSON handling, data previews and directory sizes."""
+
 from __future__ import annotations
 
 import json

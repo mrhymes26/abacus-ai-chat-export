@@ -1,3 +1,5 @@
+// Stack of dismissible success, error and info notifications in the bottom right corner.
+
 import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
 import type { ToastMessage } from "../types";
 

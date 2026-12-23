@@ -1,3 +1,6 @@
+// Panel for entering the Abacus API key, optionally remembering it locally, connecting and deleting a stored
+// key.
+
 import { CheckCircle2, KeyRound, Loader2, ShieldAlert } from "lucide-react";
 import { FormEvent, useState } from "react";
 import type { ConnectionResult, StatusResponse } from "../types";
