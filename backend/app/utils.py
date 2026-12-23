@@ -102,7 +102,7 @@ def directory_size(path: str | Path) -> int:
             try:
                 total += file_path.stat().st_size
             except OSError:
-                continue
+                continue  # file vanished or is unreadable; the size is only informative
     return total
 
 

@@ -46,7 +46,7 @@ def store_api_key_locally(api_key: str, path: str | Path) -> None:
     try:
         file_path.chmod(0o600)
     except OSError:
-        pass
+        pass  # best effort: some file systems do not support POSIX permissions
 
 
 def delete_stored_api_key(path: str | Path) -> bool:

@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Fixed (2026-12-23, clean code)
+
+- Errors during conversation scope discovery and the automatic reconnect were swallowed silently and are now logged as warnings.
+
 ### Documentation (2026-12-23)
 
 - 23 source files now start with an English header (`SPEC-Codequalitaet`, rules 22–26). An automatic comparison confirms that the remaining code is unchanged.

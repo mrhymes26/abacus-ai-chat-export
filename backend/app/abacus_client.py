@@ -119,7 +119,7 @@ def call_with_supported_kwargs(method: Callable[..., Any], **kwargs: Any) -> Any
         try:
             return method(**kwargs)
         except TypeError:
-            pass
+            pass  # expected for unsupported arguments; retried below with the supported subset
 
     supported = {key: value for key, value in kwargs.items() if key in parameters}
     required = OBJECT_ID_KWARGS.intersection(kwargs) or set(kwargs) - OPTIONAL_KWARGS

@@ -224,8 +224,8 @@ async def status() -> StatusResponse:
         try:
             abacus_service.discover_conversation_scopes()
             merged_scopes = merge_scope_summaries(merged_scopes, abacus_service.discovered_conversation_scope_summary())
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Conversation scope discovery failed: %s", safe_error(exc))
     return StatusResponse(
         has_env_api_key=bool(get_api_key_from_env()),
         has_stored_api_key=has_stored_api_key(settings.api_key_file),
@@ -373,7 +373,8 @@ def _try_connect_silently() -> None:
             fallback_api_key=get_api_key_from_file(settings.api_key_file),
             fallback_source="stored",
         )
-    except Exception:
+    except Exception as exc:
+        logger.warning("Silent reconnect with the configured API key failed: %s", safe_error(exc))
         return
 
 
