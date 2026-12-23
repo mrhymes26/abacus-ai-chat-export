@@ -85,6 +85,10 @@ Durchsicht vom 12.10.2026 (Commit `9cac29d`, keine Code-Änderung): **0 kritisch
 (1 bekannt, 2 neu und ausgeführt belegt, 1 Verdacht). Einzelheiten mit Fundstelle, Auslöser,
 Fix-Vorschlag und Test in [`docs/BUGS-NAECHSTER-LAUF.md`](docs/BUGS-NAECHSTER-LAUF.md).
 
+**Stand 2026-12-23: BUG-01 bis BUG-04 behoben**, Pakete aktualisiert und festgeschrieben
+(siehe [`docs/13-stabilitaet-und-pakete-werdegang.md`](docs/13-stabilitaet-und-pakete-werdegang.md)).
+Ursprüngliche Befunde:
+
 - BUG-01 Auflistung endet still an Obergrenzen, ältere Chats fehlen
   (`backend/app/abacus_client.py:113-147,435`; bekannt als Schuld 4).
 - BUG-02 Fehler beim Auflisten werden verschluckt – der Job endet als „completed" mit 0 oder

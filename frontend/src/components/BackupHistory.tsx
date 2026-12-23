@@ -1,3 +1,4 @@
+// List of earlier backups with counts, download and delete actions.
 import { Download, Eye, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { BackupSummary } from "../types";
@@ -53,7 +54,7 @@ export default function BackupHistory({ backups, onRefresh, onManifest, onDelete
             <div>
               <p className="font-semibold text-zinc-900">{backup.backup_id}</p>
               <p className="mt-1 text-sm text-zinc-600">
-                {formatDate(backup.created_at)} · Chats: {backup.counts?.processed ?? backup.counts?.total ?? 0} · Errors: {backup.counts?.failed ?? 0} · {formatSize(backup.size_bytes)}
+                {formatDate(backup.created_at)} · Chats: {backup.counts?.processed ?? backup.counts?.total ?? 0} · Errors: {backup.counts?.failed ?? 0}{backup.counts?.listing_errors ? " · incomplete listing" : ""} · {formatSize(backup.size_bytes)}
               </p>
               <p className="mt-1 break-all font-mono text-xs text-zinc-500">{backup.path}</p>
             </div>

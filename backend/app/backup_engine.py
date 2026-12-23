@@ -1,3 +1,6 @@
+"""
+Runs one backup job: lists the chats, writes the export files, manifest and ZIP, and records the result.
+"""
 from __future__ import annotations
 
 import concurrent.futures
@@ -44,7 +47,7 @@ from .exporters import (
 )
 from .local_settings import merge_scope_summaries, read_conversation_scopes, summary_to_query_scopes
 from .models import APP_NAME, APP_VERSION, ChatItem, ExportRequest
-from .security import safe_error
+from .security import redaction_count, safe_error
 from .utils import ensure_dir, now_utc_iso, relative_posix, safe_filename, short_id
 
 
@@ -64,6 +67,9 @@ def run_backup_job(
     ai_dir = backup_dir / "ai_chat_sessions"
     deployment_dir = backup_dir / "deployment_conversations"
     errors: list[str] = []
+    listing_errors: list[str] = []
+    listing_warnings: list[str] = []
+    redactions_before = redaction_count()
     timed_out_items: list[dict[str, Any]] = []
     manifest_items: list[dict[str, Any]] = []
     openwebui_chats: list[dict[str, Any]] = []
@@ -75,8 +81,9 @@ def run_backup_job(
         errors_log.write_text("", encoding="utf-8")
         db.update_job(job_id, status="running", current_item="Loading chats")
 
-        items = _resolve_items(request, abacus_service)
-        db.update_job(job_id, total=len(items), done=0, failed=0)
+        items = _resolve_items(request, abacus_service, listing_errors, listing_warnings)
+        errors.extend(listing_errors)
+        db.update_job(job_id, total=len(items), done=0, failed=0, errors_json=errors)
 
         done = 0
         failed = 0
@@ -191,11 +198,15 @@ def run_backup_job(
             done += 1
             db.update_job(job_id, done=done, failed=failed, errors_json=errors)
 
-        final_status = "cancelled" if cancel_event and cancel_event.is_set() else "completed"
+        # A backup built from an incomplete listing is kept, but never reported as successful.
+        final_status = "failed" if listing_errors else "completed"
+        if cancel_event and cancel_event.is_set():
+            final_status = "cancelled"
         counts = _manifest_counts(manifest_items)
         counts["total"] = len(items)
         counts["processed"] = done
         counts["failed"] = failed
+        counts["listing_errors"] = len(listing_errors)
         manifest = {
             "backup_id": backup_id,
             "created_at": created_at,
@@ -205,6 +216,9 @@ def run_backup_job(
             "counts": counts,
             "items": manifest_items,
             "errors": errors,
+            "warnings": listing_warnings,
+            "listing_incomplete": bool(listing_errors),
+            "redactions": redaction_count() - redactions_before,
             "timed_out_items": timed_out_items,
             "index_html": "index.html",
         }
@@ -233,6 +247,7 @@ def run_backup_job(
             "zip_path": str(zip_path) if zip_path else None,
             "download_url": f"/api/backups/{backup_id}/download",
             "timed_out_items": timed_out_items,
+            "listing_incomplete": bool(listing_errors),
         }
         db.update_job(job_id, status=final_status, current_item=None, result_json=result, errors_json=errors)
     except Exception as exc:
@@ -240,7 +255,12 @@ def run_backup_job(
         db.update_job(job_id, status="failed", current_item=None, errors_json=errors)
 
 
-def _resolve_items(request: ExportRequest, abacus_service: AbacusService) -> list[ChatItem]:
+def _resolve_items(
+    request: ExportRequest,
+    abacus_service: AbacusService,
+    listing_errors: list[str],
+    listing_warnings: list[str],
+) -> list[ChatItem]:
     include_ai = "ai_chat" in request.types
     include_deployments = "deployment_conversation" in request.types
     settings = get_settings()
@@ -251,7 +271,9 @@ def _resolve_items(request: ExportRequest, abacus_service: AbacusService) -> lis
         include_deployments=include_deployments,
         deployment_ids=request.deployment_ids or settings.deployment_ids or None,
         conversation_scopes=_request_conversation_scopes(request) or summary_to_query_scopes(merged_scope_summary),
+        problems=listing_errors,
     )
+    listing_warnings.extend(line for line in abacus_service.last_warnings if line not in listing_errors)
     if request.mode == "all":
         return [item for item in items if item.exportable]
 

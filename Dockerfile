@@ -13,8 +13,8 @@ ENV PYTHONUNBUFFERED=1
 ENV APP_STATIC_DIR=/app/static
 
 WORKDIR /app
-COPY backend/requirements.txt /app/backend/requirements.txt
-RUN pip install --no-cache-dir -r /app/backend/requirements.txt
+COPY backend/requirements.lock /app/backend/requirements.lock
+RUN pip install --no-cache-dir -r /app/backend/requirements.lock
 
 COPY backend/app /app/app
 COPY --from=frontend-build /app/frontend/dist /app/static

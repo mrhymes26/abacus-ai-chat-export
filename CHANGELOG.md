@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Fixed (2026-12-23)
+
+- **Incomplete listings:** projects are paged with `start_after_id`; listings without continuation are re-requested with a larger `limit`. Listing errors and remaining limits now appear in the job errors and `manifest.json` (`listing_incomplete`), and the job ends as `failed` instead of `completed`; the ZIP stays downloadable.
+- **Redaction poisoning:** a value sent to `/api/connect` is only registered as a secret after the API accepted it; values shorter than 20 characters are never redacted. The manifest reports the number of `redactions`.
+- **Conversation mix-up:** SDK fallback variants never drop the conversation ID, network and server errors no longer trigger other variants, and answers for another conversation are rejected.
+
+### Security (2026-12-23)
+
+- vite 5.4 → 6.4.6, npm audit findings fixed, `dev`/`preview` no longer listen on all interfaces.
+- Backend versions are pinned in `backend/requirements.lock` (used by the Docker build); `abacusai==1.4.127`, `starlette>=1.3.1`.
+
 ### Docs (bug review 2026-10-12)
 
 - New file `docs/BUGS-NAECHSTER-LAUF.md`: four findings of severity "hoch" for the next run (silent truncation of listings, listing errors swallowed so a job ends as `completed`, values sent to `/api/connect` poison the redaction list, suspected fallback call without conversation id) with location, trigger, proposed fix and test. `PROJEKTSTAND.md` gains the section "Kritische Bugs für den nächsten Lauf". No code changes.

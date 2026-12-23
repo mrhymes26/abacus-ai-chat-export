@@ -1,3 +1,7 @@
+"""
+Wrapper around the Abacus.AI SDK: connects, lists chats and conversations completely,
+and fetches details, tolerating differing SDK method signatures.
+"""
 from __future__ import annotations
 
 import hashlib
@@ -6,7 +10,7 @@ from typing import Any, Callable
 
 from .exporters import to_plain_data
 from .models import ChatItem, ConnectionResult, ExportResult
-from .security import create_client, get_api_key_from_env, safe_error
+from .security import create_client, get_api_key_from_env, register_secret, safe_error
 from .utils import first_present, get_value, shallow_preview
 
 
@@ -64,6 +68,37 @@ DEFAULT_ITEM_KEYS = (
 )
 NEXT_TOKEN_KEYS = ("next_page_token", "nextPageToken", "page_token", "pageToken")
 DETAIL_LIMIT = 5000
+LIST_LIMIT = 600
+PROJECT_PAGE_SIZE = 100
+MAX_LIST_LIMIT = 100_000
+# Parameters that only tune a call; a method without them is still called.
+OPTIONAL_KWARGS = frozenset(
+    {
+        "limit",
+        "offset",
+        "page_token",
+        "pageToken",
+        "next_page_token",
+        "start_after_id",
+        "include_all_versions",
+        "include_org_level_conversations",
+    }
+)
+# Parameters that name the requested object; a call must never go out without them.
+OBJECT_ID_KWARGS = frozenset(
+    {
+        "chat_session_id",
+        "chatSessionId",
+        "deployment_conversation_id",
+        "deploymentConversationId",
+        "conversation_id",
+        "conversationId",
+        "session_id",
+        "sessionId",
+        "id",
+    }
+)
+CONVERSATION_ID_FIELDS = ("deployment_conversation_id", "deploymentConversationId", "conversation_id", "conversationId")
 SCOPE_PARAM_VARIANTS = {
     "deployment_id": ("deployment_id", "deploymentId"),
     "external_application_id": ("external_application_id", "externalApplicationId"),
@@ -87,7 +122,8 @@ def call_with_supported_kwargs(method: Callable[..., Any], **kwargs: Any) -> Any
             pass
 
     supported = {key: value for key, value in kwargs.items() if key in parameters}
-    if kwargs and not supported:
+    required = OBJECT_ID_KWARGS.intersection(kwargs) or set(kwargs) - OPTIONAL_KWARGS
+    if (kwargs and not supported) or not required.issubset(supported):
         raise TypeError(f"{UNSUPPORTED_KWARGS_MARKER}: {', '.join(sorted(kwargs))}")
     try:
         return method(**supported)
@@ -103,6 +139,8 @@ def try_call_variants(method: Callable[..., Any], variants: list[dict[str, Any]]
         try:
             return call_with_supported_kwargs(method, **variant)
         except Exception as exc:
+            if not _is_parameter_error(exc):
+                raise
             if last_error is None or not _is_unsupported_kwargs_error(exc):
                 last_error = exc
     if last_error:
@@ -115,11 +153,21 @@ def iter_paginated_results(
     base_kwargs: dict[str, Any] | None = None,
     item_keys: list[str] | None = None,
     max_pages: int = 50,
+    truncated: list[str] | None = None,
+    cursor: tuple[str, tuple[str, ...]] | None = None,
 ) -> list[Any]:
+    """Collects all entries of a listing.
+
+    A full page without page token or has_more is continued with `cursor`
+    (parameter name, ID fields of the last entry) or by asking for a larger limit.
+    Reasons why the result may be incomplete are appended to `truncated`.
+    """
+    truncated = [] if truncated is None else truncated
     keys = tuple(item_keys or []) + DEFAULT_ITEM_KEYS
     kwargs = dict(base_kwargs or {})
     results: list[Any] = []
     seen_tokens: set[str] = set()
+    seen_cursors: set[str] = set()
     offset = int(kwargs.get("offset") or 0)
 
     for _ in range(max_pages):
@@ -131,6 +179,7 @@ def iter_paginated_results(
         if token:
             token_text = str(token)
             if token_text in seen_tokens:
+                truncated.append(f"Obergrenze erreicht: Seitenmarke wiederholt sich nach {len(results)} Einträgen.")
                 break
             seen_tokens.add(token_text)
             kwargs["page_token"] = token_text
@@ -138,13 +187,52 @@ def iter_paginated_results(
             kwargs["next_page_token"] = token_text
             continue
 
-        has_more = bool(first_present(response, ("has_more", "hasMore", "more", "has_next", "hasNext")))
+        has_more = first_present(response, ("has_more", "hasMore", "more", "has_next", "hasNext"))
         if has_more and page_items:
             offset += len(page_items)
             kwargs["offset"] = offset
             continue
-        break
+
+        limit = kwargs.get("limit")
+        if has_more is not None or not limit or len(page_items) != limit:
+            break
+        if cursor is None:
+            return results[: -len(page_items)] + _fetch_with_larger_limit(method, kwargs, page_items, keys, truncated)
+        param, id_fields = cursor
+        last_id = _extract_text_value(page_items[-1], id_fields)
+        if not last_id or last_id in seen_cursors:
+            truncated.append(f"Obergrenze erreicht: Fortsetzung nach {len(results)} Einträgen nicht möglich.")
+            break
+        seen_cursors.add(last_id)
+        kwargs[param] = last_id
+    else:
+        truncated.append(f"Obergrenze erreicht: Abbruch nach {max_pages} Seiten ({len(results)} Einträge).")
     return results
+
+
+def _fetch_with_larger_limit(
+    method: Callable[..., Any],
+    kwargs: dict[str, Any],
+    page_items: list[Any],
+    keys: tuple[str, ...],
+    truncated: list[str],
+) -> list[Any]:
+    """For listings without continuation: raise the limit until the answer is no longer full."""
+    limit = int(kwargs["limit"])
+    while limit < MAX_LIST_LIMIT:
+        limit *= 4
+        try:
+            larger = _extract_items(call_with_supported_kwargs(method, **{**kwargs, "limit": limit}), keys)
+        except Exception as exc:
+            truncated.append(f"Obergrenze erreicht: limit={limit} abgelehnt ({safe_error(exc)}).")
+            return page_items
+        if len(larger) <= len(page_items):
+            break
+        page_items = larger
+        if len(page_items) < limit:
+            return page_items
+    truncated.append(f"Obergrenze erreicht: möglicherweise fehlen Einträge jenseits von {len(page_items)}.")
+    return page_items
 
 
 class AbacusService:
@@ -155,6 +243,7 @@ class AbacusService:
         self.missing_methods: list[str] = CANDIDATE_METHODS.copy()
         self.last_warnings: list[str] = []
         self._discovered_conversation_scopes: list[dict[str, str]] | None = None
+        self._discovery_failures: list[str] = []
 
     @property
     def connected(self) -> bool:
@@ -179,10 +268,33 @@ class AbacusService:
         if not chosen_key:
             raise ValueError("No Abacus.AI API key available.")
 
-        client = create_client(chosen_key)
+        try:
+            client, available, warnings = self._open_client(chosen_key)
+        except Exception as exc:
+            message = safe_error(exc).replace(chosen_key, "[REDACTED_SECRET]") if len(chosen_key) > 8 else safe_error(exc)
+            raise RuntimeError(message) from None
+        register_secret(chosen_key)
+        missing = [method for method in CANDIDATE_METHODS if method not in available]
+
+        self._client = client
+        self._source = source
+        self.available_methods = available
+        self.missing_methods = missing
+        self.last_warnings = warnings
+        self._discovered_conversation_scopes = None
+        self._discovery_failures = []
+        return ConnectionResult(
+            connected=True,
+            source=source,  # type: ignore[arg-type]
+            available_methods=available,
+            missing_methods=missing,
+            warnings=warnings,
+        )
+
+    def _open_client(self, api_key: str) -> tuple[Any, list[str], list[str]]:
+        client = create_client(api_key)
         warnings: list[str] = []
         available = self.discover_methods(client)
-        missing = [method for method in CANDIDATE_METHODS if method not in available]
 
         if hasattr(client, "suggest_abacus_apis"):
             method = getattr(client, "suggest_abacus_apis")
@@ -202,20 +314,7 @@ class AbacusService:
                 raise RuntimeError(f"Abacus connection test failed: {safe_error(exc)}") from exc
         else:
             warnings.append("suggest_abacus_apis is not available in the installed SDK; connection was only initialized.")
-
-        self._client = client
-        self._source = source
-        self.available_methods = available
-        self.missing_methods = missing
-        self.last_warnings = warnings
-        self._discovered_conversation_scopes = None
-        return ConnectionResult(
-            connected=True,
-            source=source,  # type: ignore[arg-type]
-            available_methods=available,
-            missing_methods=missing,
-            warnings=warnings,
-        )
+        return client, available, warnings
 
     def discover_methods(self, client: Any | None = None) -> list[str]:
         active_client = client or self._client
@@ -232,6 +331,7 @@ class AbacusService:
         scopes: list[dict[str, str]] = []
         scopes.extend(self._discover_deployment_id_scopes(client, warnings))
         scopes.extend(self._discover_external_application_scopes(client, warnings))
+        self._discovery_failures = list(warnings)
         if not scopes:
             scopes.extend({"conversation_type": value} for value in _deployment_conversation_type_values())
             if scopes:
@@ -254,30 +354,37 @@ class AbacusService:
         include_deployments: bool = True,
         deployment_ids: list[str] | None = None,
         conversation_scopes: list[dict[str, str]] | None = None,
+        problems: list[str] | None = None,
     ) -> list[ChatItem]:
+        """Lists chats. `problems` receives every reason why the list may be incomplete."""
         client = self._require_client()
+        notes: list[str] = []
         warnings: list[str] = []
         items: list[ChatItem] = []
 
         if include_ai_chat:
             if hasattr(client, "list_chat_sessions"):
                 try:
+                    truncated: list[str] = []
                     raw_items = iter_paginated_results(
                         getattr(client, "list_chat_sessions"),
                         item_keys=["chat_sessions", "chatSessions", "items", "results"],
+                        truncated=truncated,
                     )
+                    warnings.extend(f"AI chat sessions: {reason}" for reason in truncated)
                     items.extend(_normalize_chat_item(raw, "ai_chat") for raw in raw_items)
                 except Exception as exc:
                     warnings.append(f"Could not load AI chat sessions: {safe_error(exc)}")
             else:
-                warnings.append("SDK method list_chat_sessions is missing.")
+                notes.append("SDK method list_chat_sessions is missing.")
 
         if include_deployments:
             if hasattr(client, "list_deployment_conversations"):
                 method = getattr(client, "list_deployment_conversations")
                 scopes = _merge_conversation_scopes(deployment_ids or [], conversation_scopes or [])
                 if not scopes:
-                    scopes = self.discover_conversation_scopes()
+                    scopes = self.discover_conversation_scopes(force=bool(self._discovery_failures))
+                    warnings.extend(self._discovery_failures)
                 if scopes:
                     for scope in scopes:
                         items.extend(self._list_deployment_conversations_for_scope(method, scope, warnings))
@@ -287,12 +394,14 @@ class AbacusService:
                         "discovered automatically. Set a deployment ID, external application ID, or conversation type."
                     )
             else:
-                warnings.append("SDK method list_deployment_conversations is missing.")
+                notes.append("SDK method list_deployment_conversations is missing.")
 
         unique: dict[tuple[str, str | None, str], ChatItem] = {}
         for item in items:
             unique[(item.type, item.deployment_id, item.id)] = item
-        self.last_warnings = warnings
+        self.last_warnings = notes + warnings
+        if problems is not None:
+            problems.extend(warnings)
         return list(unique.values())
 
     def get_chat_detail(self, chat_item: ChatItem) -> dict[str, Any]:
@@ -345,6 +454,7 @@ class AbacusService:
                 method,
                 _deployment_conversation_variants(chat_item),
             )
+            _ensure_same_conversation(to_plain_data(response), chat_item.id)
         return ExportResult(ok=True, data=response)
 
     def _get_full_deployment_conversation_detail(
@@ -355,6 +465,7 @@ class AbacusService:
         variants = _deployment_conversation_detail_variants(chat_item)
         response = try_call_variants(method, variants)
         detail = to_plain_data(response)
+        _ensure_same_conversation(detail, chat_item.id)
         if isinstance(detail, dict):
             detail.setdefault("_abacus_backup_fetch", {})
             fetch_meta = detail["_abacus_backup_fetch"]
@@ -373,16 +484,18 @@ class AbacusService:
         try:
             projects = iter_paginated_results(
                 getattr(client, "list_projects"),
-                base_kwargs={"limit": 100},
+                base_kwargs={"limit": PROJECT_PAGE_SIZE},
                 item_keys=["projects", "items", "results"],
-                max_pages=1,
+                max_pages=200,
+                truncated=warnings,
+                cursor=("start_after_id", ("project_id", "projectId", "id")),
             )
         except Exception as exc:
             warnings.append(f"Deployment ID autodiscovery via list_projects failed: {safe_error(exc)}")
             return []
 
         scopes: list[dict[str, str]] = []
-        for project in projects[:100]:
+        for project in projects:
             project_id = _extract_text_value(project, PROJECT_ID_KEYS)
             if not project_id:
                 continue
@@ -391,7 +504,7 @@ class AbacusService:
                     getattr(client, "list_deployments"),
                     base_kwargs={"project_id": project_id},
                     item_keys=["deployments", "items", "results"],
-                    max_pages=5,
+                    truncated=warnings,
                 )
             except Exception as exc:
                 warnings.append(f"Could not list deployments for project_id={project_id}: {safe_error(exc)}")
@@ -409,7 +522,7 @@ class AbacusService:
             applications = iter_paginated_results(
                 getattr(client, "list_external_applications"),
                 item_keys=["external_applications", "externalApplications", "items", "results"],
-                max_pages=1,
+                truncated=warnings,
             )
         except Exception as exc:
             warnings.append(f"External application autodiscovery failed: {safe_error(exc)}")
@@ -432,15 +545,18 @@ class AbacusService:
         for kwargs in variants:
             kwargs = {
                 **kwargs,
-                "limit": 600,
+                "limit": LIST_LIMIT,
                 "include_org_level_conversations": True,
             }
             try:
+                truncated: list[str] = []
                 raw_items = iter_paginated_results(
                     method,
                     base_kwargs=kwargs,
                     item_keys=["deployment_conversations", "deploymentConversations", "conversations", "items", "results"],
+                    truncated=truncated,
                 )
+                warnings.extend(f"{_scope_label(scope)}: {reason}" for reason in truncated)
                 return [
                     _normalize_chat_item(raw, "deployment_conversation", deployment_id=scope.get("deployment_id"), scope=scope)
                     for raw in raw_items
@@ -448,6 +564,8 @@ class AbacusService:
             except Exception as exc:
                 if last_error is None or not _is_unsupported_kwargs_error(exc):
                     last_error = exc
+                if not _is_parameter_error(exc):
+                    break
         if last_error:
             warnings.append(
                 f"Could not load deployment conversations for {_scope_label(scope)}: {safe_error(last_error)}"
@@ -486,6 +604,21 @@ def _extract_items(response: Any, item_keys: tuple[str, ...]) -> list[Any]:
 
 def _is_unsupported_kwargs_error(exc: Exception) -> bool:
     return isinstance(exc, TypeError) and UNSUPPORTED_KWARGS_MARKER in str(exc)
+
+
+def _is_parameter_error(exc: Exception) -> bool:
+    """True if another call variant makes sense: the arguments were rejected, not the network or server."""
+    return isinstance(exc, TypeError) or getattr(exc, "http_status", None) in (400, 422)
+
+
+def _ensure_same_conversation(detail: Any, requested_id: str) -> None:
+    """Refuses an answer that belongs to another conversation than the requested one."""
+    if not isinstance(detail, dict):
+        return
+    returned = first_present(detail, CONVERSATION_ID_FIELDS)
+    external = first_present(detail, ("external_session_id", "externalSessionId"))
+    if returned is not None and requested_id not in (str(returned), str(external)):
+        raise ValueError(f"The API answered with another conversation ({returned}) than the requested one.")
 
 
 def _extract_next_token(response: Any) -> Any:

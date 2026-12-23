@@ -65,12 +65,14 @@ npm install
 npm run dev
 ```
 
+The dev server listens on localhost only. For access from another machine use `npm run dev -- --host`.
+
 ## Usage
 
 1. Start backend and frontend.
 2. Enter or verify the Abacus API key in the UI.
 3. Load available conversation scopes.
-4. Start a backup job and follow progress in the dashboard.
+4. Start a backup job and follow progress in the dashboard. A job ends as `failed` if the chat list could not be loaded completely; the errors name the reason and the ZIP with everything that was loaded stays available.
 5. Review the backed-up chats and export them as needed.
 
 ## Technical Details
@@ -130,10 +132,11 @@ app-abacus-chat-backup/
 
 Status as of the QA audit on 2026-09-29 (details in `PROJEKTSTAND.md`):
 
-- **Possible silent truncation:** if an SDK list method returns a bare list without `page_token`/`has_more`, pagination stops after the first page (`backend/app/abacus_client.py`). Do not treat the tool as a reliable backup until this is fixed.
+- **Listing limits:** conversation listings offer no continuation. The app asks again with a larger `limit` and reports the job as incomplete if the API does not return more; this has not been verified against the real API.
+- The installed SDK (`abacusai` 1.4.127) has no chat-session methods; AI chat sessions are reported as a warning and not backed up.
 - No retry/backoff or HTTP 429 handling for Abacus API calls.
 - Organisation-level conversations may be exported twice.
-- No automated tests and no CI.
+- No CI; tests cover listing completeness, redaction and conversation IDs only.
 
 ## Development
 
@@ -143,9 +146,11 @@ npm run build
 
 cd ..\backend
 python -m compileall app
+pip install pytest
+python -m pytest tests
 ```
 
-There is no automated test suite yet; `compileall` only checks syntax.
+Docker installs `backend/requirements.lock`. After changing `requirements.txt`, regenerate it with `pip freeze` in a clean `python:3.11-slim` container.
 
 Use the Docker flow for an end-to-end check before publishing or sharing the tool.
 

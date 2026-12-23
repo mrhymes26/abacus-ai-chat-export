@@ -1,3 +1,6 @@
+"""
+Secret handling (registration, redaction, API key file) and the basic-auth comparison.
+"""
 from __future__ import annotations
 
 import hmac
@@ -9,6 +12,9 @@ from typing import Any
 
 _SECRET_LOCK = RLock()
 _SECRET_VALUES: set[str] = set()
+_redaction_count = 0
+# Shorter values are never redacted: they would corrupt ordinary words and IDs in exports.
+MIN_SECRET_LENGTH = 20
 
 
 def get_api_key_from_env() -> str | None:
@@ -52,7 +58,7 @@ def delete_stored_api_key(path: str | Path) -> bool:
 
 
 def register_secret(secret: str | None) -> None:
-    if not secret:
+    if not secret or len(secret) < MIN_SECRET_LENGTH:
         return
     with _SECRET_LOCK:
         _SECRET_VALUES.add(secret)
@@ -67,17 +73,25 @@ def mask_secret(secret: str | None) -> str:
 
 
 def create_client(api_key: str):
-    register_secret(api_key)
+    """Builds the SDK client. The caller registers the key once the API has accepted it."""
     from abacusai import ApiClient
 
     return ApiClient(api_key)
 
 
+def redaction_count() -> int:
+    """Number of replacements made since process start."""
+    return _redaction_count
+
+
 def redact_secrets_from_text(value: str) -> str:
+    global _redaction_count
     text = value
     with _SECRET_LOCK:
         for secret in _SECRET_VALUES:
-            if secret:
+            hits = text.count(secret)
+            if hits:
+                _redaction_count += hits
                 text = text.replace(secret, "[REDACTED_SECRET]")
     return text
 

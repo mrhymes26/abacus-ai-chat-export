@@ -18,6 +18,7 @@ Abacus.AI bietet keinen Weg, eigene Chatverläufe über die Weboberfläche zu ex
 | [10-betrieb.md](10-betrieb.md) | Logging, Health, Volume-Sicherung mit konkretem Restore, 13 Störungsbilder, Wartung, Skalierungsgrenzen |
 | [11-sicherheit-compliance.md](11-sicherheit-compliance.md) | Auth, Umgang mit dem API-Schlüssel, personenbezogene Daten, 16 priorisierte Befunde (davon 4 behoben), Lizenz-Fazit |
 | [12-offene-punkte.md](12-offene-punkte.md) | Alle Marker, Annahmen, 25 technische Schulden (Stand 2026-09-29: 6 erledigt) mit Aufwand und Risiko, nächste Schritte nach P1–P3 |
+| [13-stabilitaet-und-pakete-werdegang.md](13-stabilitaet-und-pakete-werdegang.md) | Werdegang 2026-12-23: Vollständigkeit der Backups, Schwärzung, Konversations-IDs, Pakete |
 
 Maschinenlesbare Schnittstellenbeschreibung: [openapi.yaml](openapi.yaml) (OpenAPI 3.1, aus dem Code erzeugt — im Projekt existierte keine Spezifikation).
 

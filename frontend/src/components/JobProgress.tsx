@@ -1,3 +1,4 @@
+// Progress card of the running or finished export job, with errors and download link.
 import { AlertTriangle, Download, Loader2, OctagonX, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import type { BackupJob, TimedOutItem } from "../types";
@@ -139,7 +140,7 @@ export default function JobProgress({ job, onCancel, onRetry, retryBusy = false 
         </div>
       )}
 
-      {job.status === "completed" && job.result?.download_url && (
+      {(job.status === "completed" || job.status === "failed") && job.result?.download_url && (
         <a
           href={job.result.download_url}
           className="mt-5 inline-flex items-center gap-2 rounded-md bg-zinc-950 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-800"
